@@ -1,35 +1,39 @@
 namespace CoreLabs.YandexSearch.Client;
 
 /// <summary>
-/// Результат создания deferred search operation у Yandex Search API.
+/// Result of creating a deferred search operation in Yandex Search API.
 /// </summary>
+/// <param name="OperationId">Identifier of the deferred search operation.</param>
 public sealed record DeferredSearchSubmission(string OperationId);
 
 /// <summary>
-/// Текущее состояние и ссылки, полученные из deferred search operation.
+/// Current state and links retrieved from a deferred search operation.
 /// </summary>
+/// <param name="Status">Current status of the deferred search operation.</param>
+/// <param name="Links">Links extracted from the operation result, if completed.</param>
+/// <param name="Error">Error description reported by the operation, if failed.</param>
 public sealed record DeferredSearchResult(
     DeferredSearchResultStatus Status,
     IReadOnlyCollection<YandexSearchLink> Links,
     string Error = "");
 
 /// <summary>
-/// Перечисление состояний deferred search operation.
+/// States of a deferred search operation.
 /// </summary>
 public enum DeferredSearchResultStatus
 {
     /// <summary>
-    /// Операция выполняется.
+    /// The operation is still running.
     /// </summary>
     Running = 0,
 
     /// <summary>
-    /// Операция завершена без ошибок.
+    /// The operation completed successfully.
     /// </summary>
     Completed = 1,
 
     /// <summary>
-    /// Операция завершилась ошибкой.
+    /// The operation failed.
     /// </summary>
     Failed = 2
 }

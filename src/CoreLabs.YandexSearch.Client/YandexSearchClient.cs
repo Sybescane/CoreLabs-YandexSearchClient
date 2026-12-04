@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 namespace CoreLabs.YandexSearch.Client;
 
 /// <summary>
-/// Реализация <see cref="IYandexSearchClient"/> поверх Yandex Search API.
+/// Implementation of <see cref="IYandexSearchClient"/> on top of Yandex Search API.
 /// </summary>
 public sealed class YandexSearchClient(
     HttpClient httpClient,

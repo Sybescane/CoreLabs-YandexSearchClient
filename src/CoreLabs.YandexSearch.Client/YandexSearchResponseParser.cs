@@ -3,13 +3,16 @@ using System.Xml.Linq;
 namespace CoreLabs.YandexSearch.Client;
 
 /// <summary>
-/// Парсер XML-выдачи Yandex Search API.
+/// Parser for the XML response of Yandex Search API.
 /// </summary>
 internal static class YandexSearchResponseParser
 {
     /// <summary>
-    /// Разбирает XML поисковой выдачи и возвращает первые ссылки результата.
+    /// Parses the search result XML and returns the first links of the result.
     /// </summary>
+    /// <param name="xml">XML document with the search result page.</param>
+    /// <param name="limit">Maximum number of links to return.</param>
+    /// <returns>Links extracted from the search result page.</returns>
     public static IReadOnlyCollection<YandexSearchLink> ParseXml(string xml, int limit)
     {
         if (string.IsNullOrWhiteSpace(xml))

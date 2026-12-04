@@ -1,13 +1,16 @@
 namespace CoreLabs.YandexSearch.Client;
 
 /// <summary>
-/// Представляет одну ссылку, возвращенную Yandex Search API по поисковому запросу.
+/// A single link returned by Yandex Search API for a search query.
 /// </summary>
 public sealed record YandexSearchLink
 {
     /// <summary>
-    /// Создает ссылку из поисковой выдачи.
+    /// Creates a link from the search result page.
     /// </summary>
+    /// <param name="url">Absolute URL of the search result page.</param>
+    /// <param name="domain">Domain reported by the search provider.</param>
+    /// <param name="title">Title of the search result.</param>
     public YandexSearchLink(string url, string domain, string title = "")
     {
         Url = url;
@@ -16,17 +19,17 @@ public sealed record YandexSearchLink
     }
 
     /// <summary>
-    /// Абсолютный URL страницы из поисковой выдачи.
+    /// Absolute URL of the search result page.
     /// </summary>
     public string Url { get; init; }
 
     /// <summary>
-    /// Домен, полученный от поискового провайдера.
+    /// Domain reported by the search provider.
     /// </summary>
     public string Domain { get; init; }
 
     /// <summary>
-    /// Заголовок результата поиска.
+    /// Title of the search result.
     /// </summary>
     public string Title { get; init; }
 }

@@ -4,21 +4,19 @@
 
 Целевые платформы: `.NET 8` и `.NET 9`.
 
-## Установка и регистрация
+## Регистрация
 
 ```csharp
 using CoreLabs.YandexSearch.Client;
 
-// из конфигурации (секция с FolderId, Auth, ...)
-services.AddYandexSearchClient(configuration.GetSection("YandexSearch"));
-
-// или явно
 services.AddYandexSearchClient(options =>
 {
     options.FolderId = "...";
     options.Auth = "..."; // Api-Key или Bearer токен
 });
 ```
+
+Настройки валидируются при создании опций (и на старте хоста для hosted-приложений): `FolderId` и `Auth` обязательны. При невалидной конфигурации выбрасывается `OptionsValidationException`.
 
 ## Использование
 
@@ -42,8 +40,8 @@ public sealed class MyService(IYandexSearchClient searchClient)
 
 | Свойство | По умолчанию | Описание |
 | --- | --- | --- |
-| `FolderId` | — | Folder id из Yandex Cloud |
-| `Auth` | — | API key или токен |
+| `FolderId` | — (обязательно) | Folder id из Yandex Cloud |
+| `Auth` | — (обязательно) | API key или токен |
 | `AuthScheme` | `Api-Key` | Схема Authorization header |
 | `SearchType` | `SEARCH_TYPE_RU` | Тип поиска |
 | `ResponseFormat` | `FORMAT_XML` | Формат ответа |
