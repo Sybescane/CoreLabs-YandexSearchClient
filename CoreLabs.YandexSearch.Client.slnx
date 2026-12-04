@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CoreLabs.YandexSearch.Client/CoreLabs.YandexSearch.Client.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CoreLabs.YandexSearch.Client.UnitTests/CoreLabs.YandexSearch.Client.UnitTests.csproj" />
+  </Folder>
+</Solution>
