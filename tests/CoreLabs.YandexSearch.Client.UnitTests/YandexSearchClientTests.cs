@@ -30,9 +30,9 @@ public sealed class YandexSearchClientTests
         var handler = new StubHttpMessageHandler($"{{\"rawData\":\"{rawData}\"}}");
         var client = CreateClient(handler);
 
-        var links = await client.SearchAsync("query", 10);
+        var result = await client.SearchAsync(new WebSearchRequest("query"));
 
-        var link = Assert.Single(links);
+        var link = Assert.Single(result.Links);
         Assert.Equal("https://supplier.example/a", link.Url);
         Assert.Equal(HttpMethod.Post, handler.Request!.Method);
         Assert.Equal("https://searchapi.api.cloud.yandex.net/v2/web/search", handler.Request.RequestUri!.ToString());
@@ -41,14 +41,50 @@ public sealed class YandexSearchClientTests
     }
 
     [Fact]
+    public async Task SearchAsync_AppliesRequestLimit()
+    {
+        var rawData = Convert.ToBase64String(Encoding.UTF8.GetBytes("""
+            <?xml version="1.0" encoding="utf-8"?>
+            <yandexsearch version="1.0">
+              <response>
+                <results>
+                  <grouping>
+                    <group>
+                      <doc>
+                        <url>https://supplier.example/a</url>
+                        <domain>supplier.example</domain>
+                        <title>Supplier A</title>
+                      </doc>
+                    </group>
+                    <group>
+                      <doc>
+                        <url>https://supplier.example/b</url>
+                        <domain>supplier.example</domain>
+                        <title>Supplier B</title>
+                      </doc>
+                    </group>
+                  </grouping>
+                </results>
+              </response>
+            </yandexsearch>
+            """));
+        var handler = new StubHttpMessageHandler($"{{\"rawData\":\"{rawData}\"}}");
+        var client = CreateClient(handler);
+
+        var result = await client.SearchAsync(new WebSearchRequest("query", Limit: 1));
+
+        Assert.Single(result.Links);
+    }
+
+    [Fact]
     public async Task SearchAsync_ReturnsEmptyForBlankQueryWithoutCallingApi()
     {
         var handler = new StubHttpMessageHandler("{}");
         var client = CreateClient(handler);
 
-        var links = await client.SearchAsync(" ", 10);
+        var result = await client.SearchAsync(new WebSearchRequest(" "));
 
-        Assert.Empty(links);
+        Assert.Empty(result.Links);
         Assert.Null(handler.Request);
     }
 
@@ -60,28 +96,31 @@ public sealed class YandexSearchClientTests
             new HttpClient(handler),
             Options.Create(new YandexSearchOptions { Auth = "test-token" }));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => client.SearchAsync("query", 10));
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => client.SearchAsync(new WebSearchRequest("query")));
     }
 
     [Fact]
-    public async Task SubmitDeferredAsync_ReturnsOperationId()
+    public async Task SubmitOperationAsync_ReturnsRunningOperation()
     {
         var handler = new StubHttpMessageHandler("{\"done\":false,\"id\":\"operation-42\"}");
         var client = CreateClient(handler);
 
-        var submission = await client.SubmitDeferredAsync("query", 10);
+        var operation = await client.SubmitOperationAsync(new WebSearchRequest("query"));
 
-        Assert.Equal("operation-42", submission.OperationId);
+        Assert.Equal("operation-42", operation.Id);
+        Assert.Equal(WebSearchOperationStatus.Running, operation.Status);
         Assert.Equal("https://searchapi.api.cloud.yandex.net/v2/web/searchAsync", handler.Request!.RequestUri!.ToString());
     }
 
     [Fact]
-    public async Task SubmitDeferredAsync_ThrowsWhenOperationIdIsMissing()
+    public async Task SubmitOperationAsync_ThrowsWhenOperationIdIsMissing()
     {
         var handler = new StubHttpMessageHandler("{\"done\":false}");
         var client = CreateClient(handler);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => client.SubmitDeferredAsync("query", 10));
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => client.SubmitOperationAsync(new WebSearchRequest("query")));
     }
 
     private static YandexSearchClient CreateClient(HttpMessageHandler handler)

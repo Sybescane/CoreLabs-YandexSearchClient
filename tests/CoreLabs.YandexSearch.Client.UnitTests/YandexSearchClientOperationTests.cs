@@ -4,24 +4,25 @@ using Microsoft.Extensions.Options;
 
 namespace CoreLabs.YandexSearch.Client.UnitTests;
 
-public sealed class YandexSearchClientDeferredTests
+public sealed class YandexSearchClientOperationTests
 {
     [Fact]
-    public async Task GetDeferredResultAsync_ReturnsRunningWhenOperationIsNotDone()
+    public async Task GetOperationAsync_ReturnsRunningWhenOperationIsNotDone()
     {
         var handler = new StubHttpMessageHandler("{\"done\":false,\"id\":\"operation-1\"}");
         var client = CreateClient(handler);
 
-        var result = await client.GetDeferredResultAsync("operation-1", 10);
+        var operation = await client.GetOperationAsync("operation-1");
 
-        Assert.Equal(DeferredSearchResultStatus.Running, result.Status);
-        Assert.Empty(result.Links);
+        Assert.Equal(WebSearchOperationStatus.Running, operation.Status);
+        Assert.Equal("operation-1", operation.Id);
+        Assert.Empty(operation.Links);
         Assert.Equal(HttpMethod.Get, handler.Request!.Method);
         Assert.Equal("https://operation.api.cloud.yandex.net/operations/operation-1", handler.Request.RequestUri!.ToString());
     }
 
     [Fact]
-    public async Task GetDeferredResultAsync_ReturnsCompletedAndParsesRawDataLinks()
+    public async Task GetOperationAsync_ReturnsCompletedAndParsesRawDataLinks()
     {
         var rawData = Convert.ToBase64String(Encoding.UTF8.GetBytes("""
             <?xml version="1.0" encoding="utf-8"?>
@@ -52,17 +53,18 @@ public sealed class YandexSearchClientDeferredTests
             $"{{\"done\":true,\"response\":{{\"rawData\":\"{rawData}\"}},\"id\":\"operation-1\"}}");
         var client = CreateClient(handler);
 
-        var result = await client.GetDeferredResultAsync("operation-1", 1);
+        var operation = await client.GetOperationAsync("operation-1");
 
-        var link = Assert.Single(result.Links);
-        Assert.Equal(DeferredSearchResultStatus.Completed, result.Status);
+        Assert.Equal(WebSearchOperationStatus.Completed, operation.Status);
+        Assert.Equal(2, operation.Links.Count);
+        var link = operation.Links.First();
         Assert.Equal("https://supplier.example/a", link.Url);
         Assert.Equal("supplier.example", link.Domain);
         Assert.Equal("Supplier A", link.Title);
     }
 
     [Fact]
-    public async Task GetDeferredResultAsync_ReturnsFailedWhenOperationContainsError()
+    public async Task GetOperationAsync_ReturnsFailedWhenOperationContainsError()
     {
         var handler = new StubHttpMessageHandler("""
             {
@@ -76,23 +78,23 @@ public sealed class YandexSearchClientDeferredTests
             """);
         var client = CreateClient(handler);
 
-        var result = await client.GetDeferredResultAsync("operation-1", 10);
+        var operation = await client.GetOperationAsync("operation-1");
 
-        Assert.Equal(DeferredSearchResultStatus.Failed, result.Status);
-        Assert.Equal("operation failed", result.Error);
-        Assert.Empty(result.Links);
+        Assert.Equal(WebSearchOperationStatus.Failed, operation.Status);
+        Assert.Equal("operation failed", operation.Error);
+        Assert.Empty(operation.Links);
     }
 
     [Fact]
-    public async Task GetDeferredResultAsync_ReturnsFailedWhenCompletedOperationHasNoRawData()
+    public async Task GetOperationAsync_ReturnsFailedWhenCompletedOperationHasNoRawData()
     {
         var handler = new StubHttpMessageHandler("{\"done\":true,\"response\":{},\"id\":\"operation-1\"}");
         var client = CreateClient(handler);
 
-        var result = await client.GetDeferredResultAsync("operation-1", 10);
+        var operation = await client.GetOperationAsync("operation-1");
 
-        Assert.Equal(DeferredSearchResultStatus.Failed, result.Status);
-        Assert.Equal("Yandex deferred search operation completed without raw data.", result.Error);
+        Assert.Equal(WebSearchOperationStatus.Failed, operation.Status);
+        Assert.Equal("Yandex deferred search operation completed without raw data.", operation.Error);
     }
 
     private static YandexSearchClient CreateClient(HttpMessageHandler handler)

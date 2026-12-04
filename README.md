@@ -21,17 +21,24 @@ services.AddYandexSearchClient(options =>
 ## Использование
 
 ```csharp
-public sealed class MyService(IYandexSearchClient searchClient)
+public sealed class MyService(IWebSearchClient searchClient)
 {
     public async Task DoSearch()
     {
         // Синхронный поиск
-        IReadOnlyCollection<YandexSearchLink> links =
-            await searchClient.SearchAsync("запрос", limit: 10);
+        WebSearchResult result =
+            await searchClient.SearchAsync(new WebSearchRequest("запрос", Limit: 10));
 
         // Deferred-поиск (для тяжелых запросов)
-        var submission = await searchClient.SubmitDeferredAsync("запрос", limit: 10);
-        var result = await searchClient.GetDeferredResultAsync(submission.OperationId, limit: 10);
+        WebSearchOperation submitted =
+            await searchClient.SubmitOperationAsync(new WebSearchRequest("запрос", Limit: 10));
+        WebSearchOperation operation =
+            await searchClient.GetOperationAsync(submitted.Id);
+
+        if (operation.Status == WebSearchOperationStatus.Completed)
+        {
+            // operation.Links
+        }
     }
 }
 ```

@@ -8,7 +8,7 @@ namespace CoreLabs.YandexSearch.Client;
 public static class YandexSearchClientServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers <see cref="IYandexSearchClient"/> with the settings provided by the delegate.
+    /// Registers <see cref="IWebSearchClient"/> with the settings provided by the delegate.
     /// Options are validated when the options are created and, for hosted applications, on startup.
     /// </summary>
     /// <param name="services">Service collection to register the client in.</param>
@@ -29,7 +29,7 @@ public static class YandexSearchClientServiceCollectionExtensions
                 "Yandex Search auth is not configured.")
             .ValidateOnStart();
 
-        services.AddHttpClient<IYandexSearchClient, YandexSearchClient>();
+        services.AddHttpClient<IWebSearchClient, YandexSearchClient>();
 
         return services;
     }

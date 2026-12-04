@@ -7,12 +7,12 @@ using Microsoft.Extensions.Options;
 namespace CoreLabs.YandexSearch.Client;
 
 /// <summary>
-/// Implementation of <see cref="IYandexSearchClient"/> on top of Yandex Search API.
+/// Implementation of <see cref="IWebSearchClient"/> on top of Yandex Search API.
 /// </summary>
 public sealed class YandexSearchClient(
     HttpClient httpClient,
     IOptions<YandexSearchOptions> options)
-    : IYandexSearchClient
+    : IWebSearchClient
 {
     private const string SearchEndpoint = "https://searchapi.api.cloud.yandex.net/v2/web/search";
     private const string DeferredSearchEndpoint = "https://searchapi.api.cloud.yandex.net/v2/web/searchAsync";
@@ -21,70 +21,67 @@ public sealed class YandexSearchClient(
     private readonly YandexSearchOptions _options = options.Value;
 
     /// <inheritdoc />
-    public async Task<IReadOnlyCollection<YandexSearchLink>> SearchAsync(
-        string query,
-        int limit,
+    public async Task<WebSearchResult> SearchAsync(
+        WebSearchRequest request,
         CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(query))
-            return [];
+        if (string.IsNullOrWhiteSpace(request.Query))
+            return new WebSearchResult([]);
 
         EnsureConfigured();
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, SearchEndpoint);
-        request.Content = JsonContent.Create(new YandexSearchRequest(
+        using var message = new HttpRequestMessage(HttpMethod.Post, SearchEndpoint);
+        message.Content = JsonContent.Create(new YandexSearchRequest(
             new YandexSearchQuery(
                 _options.SearchType,
-                query),
+                request.Query),
             _options.FolderId,
             _options.ResponseFormat));
 
-        request.Headers.Authorization = CreateAuthorizationHeader();
+        message.Headers.Authorization = CreateAuthorizationHeader();
 
-        using var response = await httpClient.SendAsync(request, ct);
+        using var response = await httpClient.SendAsync(message, ct);
         response.EnsureSuccessStatusCode();
 
         var payload = await response.Content.ReadFromJsonAsync<YandexSearchResponse>(cancellationToken: ct);
         if (payload?.RawData is null)
-            return [];
+            return new WebSearchResult([]);
 
-        return ParseRawData(payload.RawData, limit);
+        return new WebSearchResult(ParseRawData(payload.RawData, request.Limit));
     }
 
     /// <inheritdoc />
-    public async Task<DeferredSearchSubmission> SubmitDeferredAsync(
-        string query,
-        int limit,
+    public async Task<WebSearchOperation> SubmitOperationAsync(
+        WebSearchRequest request,
         CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(query))
-            throw new ArgumentException("Query is required.", nameof(query));
+        if (string.IsNullOrWhiteSpace(request.Query))
+            throw new ArgumentException("Query is required.", nameof(request));
 
         EnsureConfigured();
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, DeferredSearchEndpoint);
-        request.Content = JsonContent.Create(new YandexSearchRequest(
+        using var message = new HttpRequestMessage(HttpMethod.Post, DeferredSearchEndpoint);
+        message.Content = JsonContent.Create(new YandexSearchRequest(
             new YandexSearchQuery(
                 _options.SearchType,
-                query),
+                request.Query),
             _options.FolderId,
             _options.ResponseFormat));
-        request.Headers.Authorization = CreateAuthorizationHeader();
+        message.Headers.Authorization = CreateAuthorizationHeader();
 
-        using var response = await httpClient.SendAsync(request, ct);
+        using var response = await httpClient.SendAsync(message, ct);
         response.EnsureSuccessStatusCode();
 
         var payload = await response.Content.ReadFromJsonAsync<YandexOperationResponse>(cancellationToken: ct);
         if (string.IsNullOrWhiteSpace(payload?.Id))
             throw new InvalidOperationException("Yandex deferred search operation id was not returned.");
 
-        return new DeferredSearchSubmission(payload.Id);
+        return new WebSearchOperation(payload.Id, WebSearchOperationStatus.Running, []);
     }
 
     /// <inheritdoc />
-    public async Task<DeferredSearchResult> GetDeferredResultAsync(
+    public async Task<WebSearchOperation> GetOperationAsync(
         string operationId,
-        int limit,
         CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(operationId))
@@ -93,41 +90,47 @@ public sealed class YandexSearchClient(
         EnsureConfigured();
 
         var endpoint = $"{OperationEndpoint}/{Uri.EscapeDataString(operationId)}";
-        using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
-        request.Headers.Authorization = CreateAuthorizationHeader();
+        using var message = new HttpRequestMessage(HttpMethod.Get, endpoint);
+        message.Headers.Authorization = CreateAuthorizationHeader();
 
-        using var response = await httpClient.SendAsync(request, ct);
+        using var response = await httpClient.SendAsync(message, ct);
         response.EnsureSuccessStatusCode();
 
         var payload = await response.Content.ReadFromJsonAsync<YandexOperationResponse>(cancellationToken: ct);
         if (payload is null)
-            return new DeferredSearchResult(
-                DeferredSearchResultStatus.Failed,
+            return new WebSearchOperation(
+                operationId,
+                WebSearchOperationStatus.Failed,
                 [],
                 "Yandex deferred search operation response is empty.");
 
+        var id = payload.Id ?? operationId;
+
         if (!payload.Done)
-            return new DeferredSearchResult(DeferredSearchResultStatus.Running, []);
+            return new WebSearchOperation(id, WebSearchOperationStatus.Running, []);
 
         if (payload.Error is not null)
         {
-            return new DeferredSearchResult(
-                DeferredSearchResultStatus.Failed,
+            return new WebSearchOperation(
+                id,
+                WebSearchOperationStatus.Failed,
                 [],
                 payload.Error.Message ?? payload.Error.Code ?? "Yandex deferred search operation failed.");
         }
 
         if (string.IsNullOrWhiteSpace(payload.Response?.RawData))
         {
-            return new DeferredSearchResult(
-                DeferredSearchResultStatus.Failed,
+            return new WebSearchOperation(
+                id,
+                WebSearchOperationStatus.Failed,
                 [],
                 "Yandex deferred search operation completed without raw data.");
         }
 
-        return new DeferredSearchResult(
-            DeferredSearchResultStatus.Completed,
-            ParseRawData(payload.Response.RawData, limit));
+        return new WebSearchOperation(
+            id,
+            WebSearchOperationStatus.Completed,
+            ParseRawData(payload.Response.RawData, int.MaxValue));
     }
 
     private AuthenticationHeaderValue CreateAuthorizationHeader()
@@ -151,7 +154,7 @@ public sealed class YandexSearchClient(
             throw new InvalidOperationException("Yandex Search auth is not configured.");
     }
 
-    private static IReadOnlyCollection<YandexSearchLink> ParseRawData(string rawData, int limit)
+    private static IReadOnlyCollection<WebSearchLink> ParseRawData(string rawData, int limit)
     {
         var xml = Encoding.UTF8.GetString(Convert.FromBase64String(rawData));
         return YandexSearchResponseParser.ParseXml(xml, limit);

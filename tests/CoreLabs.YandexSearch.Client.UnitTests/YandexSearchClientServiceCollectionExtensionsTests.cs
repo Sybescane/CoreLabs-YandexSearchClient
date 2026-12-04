@@ -17,7 +17,7 @@ public sealed class YandexSearchClientServiceCollectionExtensionsTests
 
         using var provider = services.BuildServiceProvider();
 
-        Assert.NotNull(provider.GetRequiredService<IYandexSearchClient>());
+        Assert.NotNull(provider.GetRequiredService<IWebSearchClient>());
     }
 
     [Theory]
@@ -38,7 +38,7 @@ public sealed class YandexSearchClientServiceCollectionExtensionsTests
         using var provider = services.BuildServiceProvider();
 
         var exception = Assert.Throws<OptionsValidationException>(
-            () => provider.GetRequiredService<IYandexSearchClient>());
+            () => provider.GetRequiredService<IWebSearchClient>());
         Assert.Contains(expectedMessagePart, exception.Message);
     }
 }

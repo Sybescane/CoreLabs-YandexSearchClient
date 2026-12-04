@@ -13,13 +13,13 @@ internal static class YandexSearchResponseParser
     /// <param name="xml">XML document with the search result page.</param>
     /// <param name="limit">Maximum number of links to return.</param>
     /// <returns>Links extracted from the search result page.</returns>
-    public static IReadOnlyCollection<YandexSearchLink> ParseXml(string xml, int limit)
+    public static IReadOnlyCollection<WebSearchLink> ParseXml(string xml, int limit)
     {
         if (string.IsNullOrWhiteSpace(xml))
             return [];
 
         var document = XDocument.Parse(xml.TrimStart('﻿'));
-        var links = new List<YandexSearchLink>();
+        var links = new List<WebSearchLink>();
 
         foreach (var doc in document.Descendants("doc"))
         {
@@ -27,7 +27,7 @@ internal static class YandexSearchResponseParser
             if (string.IsNullOrWhiteSpace(url))
                 continue;
 
-            links.Add(new YandexSearchLink(
+            links.Add(new WebSearchLink(
                 url,
                 NodeText(doc, "domain"),
                 Normalize(NodeText(doc, "title"))));
