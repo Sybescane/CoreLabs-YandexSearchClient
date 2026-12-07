@@ -2,7 +2,7 @@
 
 Библиотека-клиент для Yandex Search API (Web Search v2): синхронный поиск и deferred-поиск через `searchAsync` + polling операции.
 
-Целевые платформы: `.NET 8` и `.NET 9`.
+Целевые платформы: `.NET 8`, `.NET 9`, `.NET 10` и `.NET 11`.
 
 ## Регистрация
 
