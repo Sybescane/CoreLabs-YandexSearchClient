@@ -1,4 +1,3 @@
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -11,7 +10,8 @@ namespace CoreLabs.YandexSearch.Client;
 /// </summary>
 public sealed class YandexSearchClient(
     HttpClient httpClient,
-    IOptions<YandexSearchOptions> options)
+    IOptions<YandexSearchOptions> options,
+    IYandexSearchAuthProvider authProvider)
     : IWebSearchClient
 {
     private const string SearchEndpoint = "https://searchapi.api.cloud.yandex.net/v2/web/search";
@@ -38,7 +38,7 @@ public sealed class YandexSearchClient(
             _options.FolderId,
             _options.ResponseFormat));
 
-        message.Headers.Authorization = CreateAuthorizationHeader();
+        message.Headers.Authorization = await authProvider.GetAuthorizationHeaderAsync(ct);
 
         using var response = await httpClient.SendAsync(message, ct);
         response.EnsureSuccessStatusCode();
@@ -67,7 +67,7 @@ public sealed class YandexSearchClient(
                 request.Query),
             _options.FolderId,
             _options.ResponseFormat));
-        message.Headers.Authorization = CreateAuthorizationHeader();
+        message.Headers.Authorization = await authProvider.GetAuthorizationHeaderAsync(ct);
 
         using var response = await httpClient.SendAsync(message, ct);
         response.EnsureSuccessStatusCode();
@@ -91,7 +91,7 @@ public sealed class YandexSearchClient(
 
         var endpoint = $"{OperationEndpoint}/{Uri.EscapeDataString(operationId)}";
         using var message = new HttpRequestMessage(HttpMethod.Get, endpoint);
-        message.Headers.Authorization = CreateAuthorizationHeader();
+        message.Headers.Authorization = await authProvider.GetAuthorizationHeaderAsync(ct);
 
         using var response = await httpClient.SendAsync(message, ct);
         response.EnsureSuccessStatusCode();
@@ -133,25 +133,10 @@ public sealed class YandexSearchClient(
             ParseRawData(payload.Response.RawData, int.MaxValue));
     }
 
-    private AuthenticationHeaderValue CreateAuthorizationHeader()
-    {
-        var auth = _options.Auth.Trim();
-        if (auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
-            return AuthenticationHeaderValue.Parse(auth);
-
-        if (auth.StartsWith("Api-Key ", StringComparison.OrdinalIgnoreCase))
-            return AuthenticationHeaderValue.Parse(auth);
-
-        return new AuthenticationHeaderValue(_options.AuthScheme, auth);
-    }
-
     private void EnsureConfigured()
     {
         if (string.IsNullOrWhiteSpace(_options.FolderId))
             throw new InvalidOperationException("Yandex Search folder id is not configured.");
-
-        if (string.IsNullOrWhiteSpace(_options.Auth))
-            throw new InvalidOperationException("Yandex Search auth is not configured.");
     }
 
     private static IReadOnlyCollection<WebSearchLink> ParseRawData(string rawData, int limit)

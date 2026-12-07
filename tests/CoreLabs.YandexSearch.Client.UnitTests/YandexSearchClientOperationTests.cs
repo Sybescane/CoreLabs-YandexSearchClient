@@ -99,13 +99,17 @@ public sealed class YandexSearchClientOperationTests
 
     private static YandexSearchClient CreateClient(HttpMessageHandler handler)
     {
+        var httpClient = new HttpClient(handler);
+        var options = Options.Create(new YandexSearchOptions
+        {
+            FolderId = "folder-1",
+            Auth = new YandexSearchAuthOptions { ApiKey = "test-key" }
+        });
+
         return new YandexSearchClient(
-            new HttpClient(handler),
-            Options.Create(new YandexSearchOptions
-            {
-                FolderId = "folder-1",
-                Auth = "test-token"
-            }));
+            httpClient,
+            options,
+            new YandexSearchAuthProvider(httpClient, options));
     }
 
     private sealed class StubHttpMessageHandler(string responseJson) : HttpMessageHandler

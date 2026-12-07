@@ -25,12 +25,27 @@ public static class YandexSearchClientServiceCollectionExtensions
                 options => !string.IsNullOrWhiteSpace(options.FolderId),
                 "Yandex Search folder id is not configured.")
             .Validate(
-                options => !string.IsNullOrWhiteSpace(options.Auth),
-                "Yandex Search auth is not configured.")
+                options => IsAuthConfigured(options.Auth),
+                "Yandex Search auth is not configured for the selected auth type.")
             .ValidateOnStart();
 
+        services.AddHttpClient<IYandexSearchAuthProvider, YandexSearchAuthProvider>();
         services.AddHttpClient<IWebSearchClient, YandexSearchClient>();
 
         return services;
+    }
+
+    private static bool IsAuthConfigured(YandexSearchAuthOptions auth)
+    {
+        return auth.Type switch
+        {
+            YandexSearchAuthType.ApiKey => !string.IsNullOrWhiteSpace(auth.ApiKey),
+            YandexSearchAuthType.IamToken => !string.IsNullOrWhiteSpace(auth.IamToken),
+            YandexSearchAuthType.AuthorizedKey =>
+                !string.IsNullOrWhiteSpace(auth.ServiceAccountId) &&
+                !string.IsNullOrWhiteSpace(auth.KeyId) &&
+                !string.IsNullOrWhiteSpace(auth.PrivateKeyPem),
+            _ => false
+        };
     }
 }

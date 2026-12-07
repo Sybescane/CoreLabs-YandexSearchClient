@@ -11,14 +11,9 @@ public sealed class YandexSearchOptions
     public string FolderId { get; set; } = string.Empty;
 
     /// <summary>
-    /// Token or API key used to authenticate against Yandex Search API.
+    /// Authentication settings for Yandex Search API.
     /// </summary>
-    public string Auth { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Scheme of the Authorization header sent to Yandex Search API.
-    /// </summary>
-    public string AuthScheme { get; set; } = "Api-Key";
+    public YandexSearchAuthOptions Auth { get; set; } = new();
 
     /// <summary>
     /// Search type sent to Yandex Search API.
