@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -19,6 +20,7 @@ public sealed class YandexSearchClient(
     private const string OperationEndpoint = "https://operation.api.cloud.yandex.net/operations";
 
     private readonly YandexSearchOptions _options = options.Value;
+    private readonly YandexSearchMetrics _metrics = new(options.Value);
 
     /// <inheritdoc />
     public async Task<WebSearchResult> SearchAsync(
@@ -30,24 +32,44 @@ public sealed class YandexSearchClient(
 
         EnsureConfigured();
 
-        using var message = new HttpRequestMessage(HttpMethod.Post, SearchEndpoint);
-        message.Content = JsonContent.Create(new YandexSearchRequest(
-            new YandexSearchQuery(
-                _options.SearchType,
-                request.Query),
-            _options.FolderId,
-            _options.ResponseFormat));
+        var start = Stopwatch.GetTimestamp();
+        try
+        {
+            using var message = new HttpRequestMessage(HttpMethod.Post, SearchEndpoint);
+            message.Content = JsonContent.Create(new YandexSearchRequest(
+                new YandexSearchQuery(
+                    _options.SearchType,
+                    request.Query),
+                _options.FolderId,
+                _options.ResponseFormat));
 
-        message.Headers.Authorization = await authProvider.GetAuthorizationHeaderAsync(ct);
+            message.Headers.Authorization = await authProvider.GetAuthorizationHeaderAsync(ct);
 
-        using var response = await httpClient.SendAsync(message, ct);
-        response.EnsureSuccessStatusCode();
+            using var response = await httpClient.SendAsync(message, ct);
+            response.EnsureSuccessStatusCode();
 
-        var payload = await response.Content.ReadFromJsonAsync<YandexSearchResponse>(cancellationToken: ct);
-        if (payload?.RawData is null)
-            return new WebSearchResult([]);
+            var payload = await response.Content.ReadFromJsonAsync<YandexSearchResponse>(cancellationToken: ct);
+            IReadOnlyCollection<WebSearchLink> links = payload?.RawData is null
+                ? []
+                : ParseRawData(payload.RawData, request.Limit);
 
-        return new WebSearchResult(ParseRawData(payload.RawData, request.Limit));
+            _metrics.RecordRequest(
+                YandexSearchMetrics.SearchOperation,
+                true,
+                Stopwatch.GetElapsedTime(start));
+            _metrics.RecordLinks(YandexSearchMetrics.SearchOperation, links.Count);
+
+            return new WebSearchResult(links);
+        }
+        catch (Exception exception)
+        {
+            _metrics.RecordRequest(
+                YandexSearchMetrics.SearchOperation,
+                false,
+                Stopwatch.GetElapsedTime(start),
+                exception);
+            throw;
+        }
     }
 
     /// <inheritdoc />
@@ -60,23 +82,41 @@ public sealed class YandexSearchClient(
 
         EnsureConfigured();
 
-        using var message = new HttpRequestMessage(HttpMethod.Post, DeferredSearchEndpoint);
-        message.Content = JsonContent.Create(new YandexSearchRequest(
-            new YandexSearchQuery(
-                _options.SearchType,
-                request.Query),
-            _options.FolderId,
-            _options.ResponseFormat));
-        message.Headers.Authorization = await authProvider.GetAuthorizationHeaderAsync(ct);
+        var start = Stopwatch.GetTimestamp();
+        try
+        {
+            using var message = new HttpRequestMessage(HttpMethod.Post, DeferredSearchEndpoint);
+            message.Content = JsonContent.Create(new YandexSearchRequest(
+                new YandexSearchQuery(
+                    _options.SearchType,
+                    request.Query),
+                _options.FolderId,
+                _options.ResponseFormat));
+            message.Headers.Authorization = await authProvider.GetAuthorizationHeaderAsync(ct);
 
-        using var response = await httpClient.SendAsync(message, ct);
-        response.EnsureSuccessStatusCode();
+            using var response = await httpClient.SendAsync(message, ct);
+            response.EnsureSuccessStatusCode();
 
-        var payload = await response.Content.ReadFromJsonAsync<YandexOperationResponse>(cancellationToken: ct);
-        if (string.IsNullOrWhiteSpace(payload?.Id))
-            throw new InvalidOperationException("Yandex deferred search operation id was not returned.");
+            var payload = await response.Content.ReadFromJsonAsync<YandexOperationResponse>(cancellationToken: ct);
+            if (string.IsNullOrWhiteSpace(payload?.Id))
+                throw new InvalidOperationException("Yandex deferred search operation id was not returned.");
 
-        return new WebSearchOperation(payload.Id, WebSearchOperationStatus.Running, []);
+            _metrics.RecordRequest(
+                YandexSearchMetrics.SubmitOperation,
+                true,
+                Stopwatch.GetElapsedTime(start));
+
+            return new WebSearchOperation(payload.Id, WebSearchOperationStatus.Running, []);
+        }
+        catch (Exception exception)
+        {
+            _metrics.RecordRequest(
+                YandexSearchMetrics.SubmitOperation,
+                false,
+                Stopwatch.GetElapsedTime(start),
+                exception);
+            throw;
+        }
     }
 
     /// <inheritdoc />
@@ -89,14 +129,41 @@ public sealed class YandexSearchClient(
 
         EnsureConfigured();
 
-        var endpoint = $"{OperationEndpoint}/{Uri.EscapeDataString(operationId)}";
-        using var message = new HttpRequestMessage(HttpMethod.Get, endpoint);
-        message.Headers.Authorization = await authProvider.GetAuthorizationHeaderAsync(ct);
+        var start = Stopwatch.GetTimestamp();
+        try
+        {
+            var endpoint = $"{OperationEndpoint}/{Uri.EscapeDataString(operationId)}";
+            using var message = new HttpRequestMessage(HttpMethod.Get, endpoint);
+            message.Headers.Authorization = await authProvider.GetAuthorizationHeaderAsync(ct);
 
-        using var response = await httpClient.SendAsync(message, ct);
-        response.EnsureSuccessStatusCode();
+            using var response = await httpClient.SendAsync(message, ct);
+            response.EnsureSuccessStatusCode();
 
-        var payload = await response.Content.ReadFromJsonAsync<YandexOperationResponse>(cancellationToken: ct);
+            var operation = ParseOperation(operationId, payload: await response.Content
+                .ReadFromJsonAsync<YandexOperationResponse>(cancellationToken: ct));
+
+            _metrics.RecordRequest(
+                YandexSearchMetrics.GetOperationOperation,
+                true,
+                Stopwatch.GetElapsedTime(start));
+            _metrics.RecordOperationResult(operation.Status);
+            _metrics.RecordLinks(YandexSearchMetrics.GetOperationOperation, operation.Links.Count);
+
+            return operation;
+        }
+        catch (Exception exception)
+        {
+            _metrics.RecordRequest(
+                YandexSearchMetrics.GetOperationOperation,
+                false,
+                Stopwatch.GetElapsedTime(start),
+                exception);
+            throw;
+        }
+    }
+
+    private WebSearchOperation ParseOperation(string operationId, YandexOperationResponse? payload)
+    {
         if (payload is null)
             return new WebSearchOperation(
                 operationId,

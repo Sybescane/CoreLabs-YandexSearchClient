@@ -22,6 +22,7 @@ internal sealed class YandexSearchAuthProvider(
     private static readonly TimeSpan TokenRefreshMargin = TimeSpan.FromMinutes(1);
 
     private readonly YandexSearchOptions _options = options.Value;
+    private readonly YandexSearchMetrics _metrics = new(options.Value);
     private readonly SemaphoreSlim _tokenLock = new(1, 1);
 
     private IamTokenInfo? _cachedToken;
@@ -85,19 +86,29 @@ internal sealed class YandexSearchAuthProvider(
 
     private async Task<IamTokenInfo> ExchangeAuthorizedKeyAsync(CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, IamTokenEndpoint)
+        try
         {
-            Content = JsonContent.Create(new IamTokenRequest(BuildJwt()))
-        };
+            using var request = new HttpRequestMessage(HttpMethod.Post, IamTokenEndpoint)
+            {
+                Content = JsonContent.Create(new IamTokenRequest(BuildJwt()))
+            };
 
-        using var response = await httpClient.SendAsync(request, ct);
-        response.EnsureSuccessStatusCode();
+            using var response = await httpClient.SendAsync(request, ct);
+            response.EnsureSuccessStatusCode();
 
-        var payload = await response.Content.ReadFromJsonAsync<IamTokenResponse>(cancellationToken: ct);
-        if (string.IsNullOrWhiteSpace(payload?.IamToken) || payload.ExpiresAt is null)
-            throw new InvalidOperationException("Yandex IAM token response is invalid.");
+            var payload = await response.Content.ReadFromJsonAsync<IamTokenResponse>(cancellationToken: ct);
+            if (string.IsNullOrWhiteSpace(payload?.IamToken) || payload.ExpiresAt is null)
+                throw new InvalidOperationException("Yandex IAM token response is invalid.");
 
-        return new IamTokenInfo(payload.IamToken, payload.ExpiresAt.Value);
+            _metrics.RecordTokenExchange(true);
+
+            return new IamTokenInfo(payload.IamToken, payload.ExpiresAt.Value);
+        }
+        catch (Exception exception)
+        {
+            _metrics.RecordTokenExchange(false, exception);
+            throw;
+        }
     }
 
     private string BuildJwt()

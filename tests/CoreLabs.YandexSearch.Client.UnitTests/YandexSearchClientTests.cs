@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 
 namespace CoreLabs.YandexSearch.Client.UnitTests;
 
+[Collection("Metrics tests")]
 public sealed class YandexSearchClientTests
 {
     [Fact]

@@ -46,6 +46,29 @@ services.AddYandexSearchClient(options =>
 });
 ```
 
+## Метрики
+
+Библиотека пишет метрики через `System.Diagnostics.Metrics` в meter `CoreLabs.YandexSearch.Client`. Собрать их можно через `MeterListener` или OpenTelemetry (добавив meter в `AddOpenTelemetry().WithMetrics(b => b.AddMeter("CoreLabs.YandexSearch.Client"))`).
+
+| Инструмент | Тип | Теги | Описание |
+| --- | --- | --- | --- |
+| `yandexsearch_requests_total` | Counter | `operation`, `status`, `exception` | Запросы к Yandex Search API (`search`, `submit`, `get_operation`) |
+| `yandexsearch_request_duration_ms` | Histogram | `operation`, `status`, `exception` | Длительность запросов к API |
+| `yandexsearch_operation_results_total` | Counter | `result` | Результаты polling deferred-операций (`running`, `completed`, `failed`) |
+| `yandexsearch_links` | Histogram | `operation` | Количество ссылок в ответе |
+| `yandexsearch_token_exchanges_total` | Counter | `status`, `exception` | Обмены authorized key на IAM-токен |
+
+Метрики включены по умолчанию. Отключить можно при настройке:
+
+```csharp
+services.AddYandexSearchClient(options =>
+{
+    options.FolderId = "...";
+    options.Auth.ApiKey = "...";
+    options.Metrics.Enabled = false;
+});
+```
+
 ## Использование
 
 ```csharp

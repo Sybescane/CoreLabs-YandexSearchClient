@@ -16,6 +16,11 @@ public sealed class YandexSearchOptions
     public YandexSearchAuthOptions Auth { get; set; } = new();
 
     /// <summary>
+    /// Metrics settings for the client.
+    /// </summary>
+    public YandexSearchMetricsOptions Metrics { get; set; } = new();
+
+    /// <summary>
     /// Search type sent to Yandex Search API.
     /// </summary>
     public string SearchType { get; set; } = "SEARCH_TYPE_RU";
