@@ -28,18 +28,34 @@ internal sealed class YandexSearchAuthProvider(
     private RSA? _rsa;
 
     /// <inheritdoc />
-    public async Task<AuthenticationHeaderValue> GetAuthorizationHeaderAsync(CancellationToken ct = default)
+    public ValueTask<AuthenticationHeaderValue> GetAuthorizationHeaderAsync(CancellationToken ct = default)
     {
         var auth = _options.Auth;
-        return auth.Type switch
+        switch (auth.Type)
         {
-            YandexSearchAuthType.ApiKey => new AuthenticationHeaderValue("Api-Key", auth.ApiKey),
-            YandexSearchAuthType.IamToken => new AuthenticationHeaderValue("Bearer", auth.IamToken),
-            YandexSearchAuthType.AuthorizedKey => new AuthenticationHeaderValue(
-                "Bearer",
-                await GetIamTokenAsync(ct)),
-            _ => throw new InvalidOperationException($"Unsupported Yandex Search auth type: {auth.Type}.")
-        };
+            case YandexSearchAuthType.ApiKey:
+                return new ValueTask<AuthenticationHeaderValue>(
+                    new AuthenticationHeaderValue("Api-Key", auth.ApiKey));
+            case YandexSearchAuthType.IamToken:
+                return new ValueTask<AuthenticationHeaderValue>(
+                    new AuthenticationHeaderValue("Bearer", auth.IamToken));
+            case YandexSearchAuthType.AuthorizedKey:
+                if (IsFresh(_cachedToken))
+                {
+                    return new ValueTask<AuthenticationHeaderValue>(
+                        new AuthenticationHeaderValue("Bearer", _cachedToken!.Token));
+                }
+
+                return new ValueTask<AuthenticationHeaderValue>(GetBearerHeaderAsync(ct));
+            default:
+                throw new InvalidOperationException($"Unsupported Yandex Search auth type: {auth.Type}.");
+        }
+    }
+
+    private async Task<AuthenticationHeaderValue> GetBearerHeaderAsync(CancellationToken ct)
+    {
+        var token = await GetIamTokenAsync(ct);
+        return new AuthenticationHeaderValue("Bearer", token);
     }
 
     private async Task<string> GetIamTokenAsync(CancellationToken ct)
